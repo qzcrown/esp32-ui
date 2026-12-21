@@ -7,10 +7,13 @@ export function esc(value) {
 }
 
 export const PWM_FREQ_MIN = 10;
-// MicroPython v1.29.0 on this ESP32 raises ValueError above 40 MHz (APB 80 MHz / 2).
-// Below 7 Hz its LEDC clock-source switch triggers a TG1WDT reset (tested: 8/7 Hz OK,
-// 6/5/4/3/2/1 Hz reset), so 10 Hz is the safe lower bound exposed to users.
-export const PWM_FREQ_MAX = 40000000;
+// The firmware accepts up to 40 MHz (APB 80 MHz / 2), but above 1 MHz the LEDC
+// duty resolution drops to 5 bits or less; at 40 MHz it is 1 bit and MicroPython
+// v1.29.0 even returns invalid duty readbacks (1536 / 98304). So the app caps at
+// 1 MHz, which still keeps 6-bit duty (64 steps).
+// Below 7 Hz the firmware triggers TG1WDT_SYS_RESET (tested: 8/7 Hz OK;
+// 6/5/4/3/2/1 Hz reset), so 10 Hz is the safe lower bound.
+export const PWM_FREQ_MAX = 1000000;
 
 export function fmtFreq(hz) {
   const n = Math.max(0, Number(hz) || 0);
@@ -27,7 +30,7 @@ export function fmtFreq(hz) {
   return `${Math.round(n)} Hz`;
 }
 
-/** Logarithmic frequency slider: position 0..1000 <-> 10 Hz..40 MHz. */
+/** Logarithmic frequency slider: position 0..1000 <-> 10 Hz..1 MHz. */
 export function freqToSlider(hz) {
   const f = clamp(Number(hz) || PWM_FREQ_MIN, PWM_FREQ_MIN, PWM_FREQ_MAX);
   return Math.round((Math.log(f / PWM_FREQ_MIN) / Math.log(PWM_FREQ_MAX / PWM_FREQ_MIN)) * 1000);

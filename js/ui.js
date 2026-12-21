@@ -296,8 +296,8 @@ function outputInspector(state, pin) {
         </div>
         <div class="raw-readout">LEDC <span data-bind="freq-bits">≈ ${pwmEffectiveBits(d.freq)} bit</span></div>
       </div>
-      <input class="range range--freq" type="range" id="freq-range" min="0" max="1000" step="1" value="${fpos}" data-role="freq-range" style="--val:${(fpos / 10).toFixed(1)}%" aria-label="PWM 频率（对数滑块，10 Hz 至 40 MHz）">
-      <div class="range-scale" aria-hidden="true"><span>10 Hz</span><span>≈ 20 kHz</span><span>40 MHz</span></div>
+      <input class="range range--freq" type="range" id="freq-range" min="0" max="1000" step="1" value="${fpos}" data-role="freq-range" style="--val:${(fpos / 10).toFixed(1)}%" aria-label="PWM 频率（对数滑块，10 Hz 至 1 MHz）">
+      <div class="range-scale" aria-hidden="true"><span>10 Hz</span><span>≈ 3.16 kHz</span><span>1 MHz</span></div>
       <div class="chip-row" aria-label="常用频率">
         ${FREQ_PRESETS.map(([f, label]) => `<button type="button" class="chip chip--freq" data-action="freq-preset" data-freq="${f}">${label}</button>`).join('')}
       </div>
@@ -373,7 +373,7 @@ function digitalNote(pin) {
 
 function pwmTag(pin) {
   if (pin.pwm && pin.pwm.active) return pin.pwm.dutyPercent > 0 ? `运行中 · ${fmtFreq(pin.pwm.freq)}` : '运行中 · 0%';
-  return 'LEDC · 10 Hz–40 MHz';
+  return 'LEDC · 10 Hz–1 MHz';
 }
 
 function pwmNote(pin) {
@@ -389,7 +389,7 @@ function pwmNote(pin) {
     }
     return text;
   }
-  return '拖动占空比或点击快捷值即启动 PWM。安全范围 10 Hz–40 MHz（低于 7 Hz 会触发设备固件复位）；频率越高，LEDC 自动降低占空比有效位数。LED 调光建议 1–20 kHz：MHz 级以上受 GPIO 边沿速率和 LED 结电容限制，同样占空比下亮度会下降。';
+  return '拖动占空比或点击快捷值即启动 PWM。可用范围 10 Hz–1 MHz（低于 7 Hz 会触发设备固件复位；高于 1 MHz 占空比只剩 ≤5 bit，故不开放）。LED 调光建议 1–20 kHz：MHz 级后受 GPIO 边沿速率和结电容影响，同样占空比下亮度会下降。';
 }
 
 /* ------------------------------------------------------------------ */
