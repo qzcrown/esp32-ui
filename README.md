@@ -90,7 +90,7 @@ cdn-github/
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
-rsync -a --delete --exclude .git ./cdn-github/ /tmp/esp32-ui-pub/
+rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
 git add -A && git commit -m "feat: PINLAB UI v3 (2D/3D pin console + PWM)"
 git tag -f v3 && git push origin main && git push -f origin v3
@@ -105,12 +105,16 @@ jsDelivr 地址（设备外壳引用的就是这些）：
 
 ## 发布到 Cloudflare Pages / Workers
 
+> 经验：始终在 `esp32-project/` 根目录运行 wrangler（`wrangler.jsonc` 已指定 `assets.directory = cdn-github`），
+> 不要 `cd` 进 `cdn-github/` 执行，否则 wrangler 会在资源目录里生成 `.wrangler/` 缓存并可能被当作静态资源上传。
+> 项目 `esp32-ui` 已创建（`esp32-ui.pages.dev` 生效）。若在新账号重建 Pages 项目，可用 Dashboard 或 Cloudflare API
+> `POST /accounts/<id>/pages/projects {"name":"esp32-ui","production_branch":"main"}`；新版 wrangler 的
+> `pages project create` 可能直接委托为 Workers 部署。
+
 ```bash
-# 首次创建 Pages 项目（只需一次）
-wrangler pages project create esp32-ui --production-branch main
-# 部署完整站点（含 index.html、演示模式、/provision）
+# 在 esp32-project/ 根目录执行：部署完整站点（含 index.html、演示模式、/provision）到 Pages
 wrangler pages deploy cdn-github --project-name esp32-ui --branch main --commit-dirty=true
-# 同时更新既有 Workers 静态资源（esp32-ui.qzc-zzz.workers.dev）
+# 同时更新 Workers 静态资源（esp32-ui.qzc-zzz.workers.dev）
 wrangler deploy
 ```
 
