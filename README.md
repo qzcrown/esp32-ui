@@ -32,7 +32,7 @@ cdn-github/
 1. **真实设备（主用法）**
    ESP32 上的 `/index.html` 只是一个约 7 KB 的极简外壳。浏览器从 `http://<设备IP>/` 打开页面，外壳先探测
    可用资源源（优先 jsDelivr 主站，600 ms 内未响应则采用更快的 jsDelivr 镜像 fastly / gcore / testingcf，
-   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v6`）。
+   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v7`）。
    页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
    - **加载失败不再误弹配网**：只有 `GET /api/status` 显示设备处于 AP / 未联网状态（或打开 `?setup=1`）时才显示
      WiFi 配网表单。若设备已联网（STA 有 IP）但浏览器加载不到任何 CDN，则显示「页面资源加载失败」诊断面板，
@@ -65,6 +65,11 @@ cdn-github/
   **下限 10 Hz**：该固件低于 10 Hz 会切到 REF_TICK 时钟，实测 ≤6 Hz 触发 `TG1WDT_SYS_RESET` 整机复位
   （8/7 Hz 正常，6/5/4/3/2/1 Hz 全部复位），因此前端与后端（`controller.py` 返回 400）都限制不低于 10 Hz。
   发送 `{action:"pwm", freq, duty}`。
+- **为什么 50% 占空比下频率越高 LED 越暗**：10 Hz–20 MHz 下 `duty=512` 的 `duty()`/`duty_u16()` 回读均为
+  50%，引脚采样高电平比例约 0.50，软件占空比没有随频率变化。变暗来自电气层：ESP32 GPIO 有有限的上升/下降
+  时间，LED 有结电容和杂散电容；周期越短，边沿占半周期的比例越大，LED 实际导通时间/平均电流越小。40 MHz
+  时 LEDC 只剩 1 bit 分辨率（固件 duty 回读甚至异常），不适合 LED 调光。建议 LED 调光使用 **1–20 kHz**；
+  该频率范围内 50% 亮度与频率基本无关。
 - **退出 PWM**：PWM 运行时「开 / 关」按钮保持可用，点击即发数字 `set`，由后端 `controller.gpio` 先
   `pwm.deinit()`、清理 PWM 与 Pin 缓存再按输出模式重新初始化引脚，真正切回普通 GPIO 输出；另有
   「退出 PWM 并关闭输出」按钮（等价于数字 `set 0`）。设备重启也会恢复数字输出。
@@ -104,23 +109,23 @@ cdn-github/
 
 ## 发布到 GitHub / jsDelivr
 
-`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v6`：
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v7`：
 
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
 rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
-git add -A && git commit -m "feat: PINLAB UI v6 (2D/3D pin console + PWM)"
-git tag -f v6 && git push origin main && git push -f origin v6
+git add -A && git commit -m "feat: PINLAB UI v7 (2D/3D pin console + PWM)"
+git tag -f v7 && git push origin main && git push -f origin v7
 ```
 
 jsDelivr 地址（设备外壳引用的就是这些）：
 
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v6/app.css`
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v6/js/main.js`（相对导入其余 `js/*.js`）
-- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v6`。
-- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v6/js/main.js`（按需）。
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v7/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v7/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v7`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v7/js/main.js`（按需）。
 
 ## 发布到 Cloudflare Pages / Workers
 
@@ -148,6 +153,6 @@ wrangler deploy
 .venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
 ```
 
-`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v6` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
+`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v7` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
 导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
 无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。

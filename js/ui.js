@@ -378,12 +378,18 @@ function pwmTag(pin) {
 
 function pwmNote(pin) {
   if (pin.pwm && pin.pwm.active) {
+    let text;
     if (pin.pwm.dutyPercent > 0) {
-      return `正在输出 ${fmtFreq(pin.pwm.freq)} 方波，占空比 ${pin.pwm.dutyPercent}%（duty ${pin.pwm.dutyRaw}/1023）。点击“开/关”或上方按钮可退出 PWM。`;
+      text = `正在输出 ${fmtFreq(pin.pwm.freq)} 方波，占空比 ${pin.pwm.dutyPercent}%（duty ${pin.pwm.dutyRaw}/1023）。点击“开/关”或上方按钮可退出 PWM。`;
+    } else {
+      text = 'PWM 占空比 0%，引脚保持低电平；点击“开/关”或上方按钮可退出 PWM 并恢复数字输出。';
     }
-    return 'PWM 占空比 0%，引脚保持低电平；点击“开/关”或上方按钮可退出 PWM 并恢复数字输出。';
+    if (pin.pwm.freq >= 100000) {
+      text += ' 高频提示：引脚边沿速率与负载电容会吃掉一部分导通时间，即使 50% 占空比，频率越高 LED 也会越暗；LED 调光建议 1–20 kHz。';
+    }
+    return text;
   }
-  return '拖动占空比或点击快捷值即启动 PWM。安全范围为 10 Hz–40 MHz（低于 7 Hz 会触发设备固件复位）；频率越高，LEDC 自动降低占空比有效位数。';
+  return '拖动占空比或点击快捷值即启动 PWM。安全范围 10 Hz–40 MHz（低于 7 Hz 会触发设备固件复位）；频率越高，LEDC 自动降低占空比有效位数。LED 调光建议 1–20 kHz：MHz 级以上受 GPIO 边沿速率和 LED 结电容限制，同样占空比下亮度会下降。';
 }
 
 /* ------------------------------------------------------------------ */
