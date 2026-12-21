@@ -1,6 +1,7 @@
 import { pinState, pinTags, statePillClass } from './pins.js';
 import {
   clamp, esc, fmtFreq, fmtHeap, fmtTime, fmtUptime, dutyToRaw, waveSvgMarkup,
+  freqToSlider, sliderToFreq, pwmEffectiveBits, PWM_FREQ_MIN, PWM_FREQ_MAX,
 } from './util.js';
 import { createView2D } from './view2d.js';
 import { preloadView3D, createView3D } from './view3d.js';
@@ -20,7 +21,8 @@ const ICONS = {
 };
 
 const FREQ_PRESETS = [
-  [50, '50 Hz'], [500, '500 Hz'], [1000, '1 kHz'], [5000, '5 kHz'], [20000, '20 kHz'],
+  [50, '50 Hz'], [500, '500 Hz'], [1000, '1 kHz'], [5000, '5 kHz'],
+  [20000, '20 kHz'], [200000, '200 kHz'], [1000000, '1 MHz'],
 ];
 
 // Pending PWM values per GPIO, kept across pin selections and polling updates.
@@ -212,14 +214,17 @@ function draftFor(pin) {
 
 function gpioHeader(state, pin, kindLabel) {
   const configured = pin.registered && pin.name;
+  const cfgTag = configured
+    ? `<span class="tag tag--config" data-bind="config-tag">配置名 · ${esc(pin.name)}</span>`
+    : '';
   return `<div class="pin-head">
     <div class="pin-head-main">
-      <span class="eyebrow">${kindLabel} · GPIO ${String(pin.gpio).padStart(2, '0')}${configured ? ` · ${esc(pin.name)}` : ''}</span>
+      <span class="eyebrow">${kindLabel} · GPIO ${String(pin.gpio).padStart(2, '0')}${configured ? ` · <span class="eyebrow-name">${esc(pin.name)}</span>` : ''}</span>
       <h2 class="pin-title">${esc(pin.label)}<span class="pin-gpio-badge">GPIO ${pin.gpio}</span></h2>
     </div>
     <button type="button" class="icon-btn icon-btn--sm" data-action="deselect" aria-label="取消选择">${ICONS.close}</button>
   </div>
-  <div class="tag-row">${tagsMarkup(pin)}</div>
+  <div class="tag-row">${tagsMarkup(pin)}${cfgTag}</div>
   <p class="pin-blurb">${esc(pin.blurb)}</p>
   ${warningMarkup(pin.warnings)}`;
 }
@@ -236,24 +241,25 @@ function outputInspector(state, pin) {
   const d = syncDraft(pin);
   const pwmOn = !!pin.pwm.active;
   const blocked = pin.registered && pin.mode === 'in';
-  const disabled = pwmOn || blocked;
-  const lowOn = !disabled && pin.registered && pin.value === 0;
-  const highOn = !disabled && pin.registered && pin.value === 1;
+  // Digital buttons stay usable while PWM runs: pressing 开/关 exits PWM and restores GPIO output.
+  const lowOn = !blocked && !pwmOn && pin.registered && pin.value === 0;
+  const highOn = !blocked && !pwmOn && pin.registered && pin.value === 1;
+  const fpos = freqToSlider(d.freq);
   return `<div class="inspector-inner">
-    ${gpioHeader(state, pin, 'GPIO OUTPUT' )}
+    ${gpioHeader(state, pin, 'GPIO OUTPUT')}
     ${stateStrip(st)}
 
-    <section class="ctl-card${pwmOn ? ' is-locked' : ''}" data-card="digital">
+    <section class="ctl-card${blocked ? ' is-locked' : ''}${pwmOn && !blocked ? ' is-pwm-exit' : ''}" data-card="digital">
       <div class="ctl-head">
         <h3>数字输出</h3>
         <span class="tag" data-bind="digital-tag">${pin.registered ? esc(pin.name) : '点击即自动注册'}</span>
       </div>
       <div class="level-grid">
-        <button type="button" class="level-btn level-btn--low" data-action="set-low" aria-pressed="${lowOn}"${disabled ? ' disabled' : ''}>
-          <strong>0 V</strong><span>LOW · 低电平</span>
+        <button type="button" class="level-btn level-btn--low" data-action="set-low" aria-pressed="${lowOn}"${blocked ? ' disabled' : ''}>
+          <strong>关</strong><span>OFF · 低电平</span>
         </button>
-        <button type="button" class="level-btn level-btn--high" data-action="set-high" aria-pressed="${highOn}"${disabled ? ' disabled' : ''}>
-          <strong>3.3 V</strong><span>HIGH · 高电平</span>
+        <button type="button" class="level-btn level-btn--high" data-action="set-high" aria-pressed="${highOn}"${blocked ? ' disabled' : ''}>
+          <strong>开</strong><span>ON · 高电平</span>
         </button>
       </div>
       <p class="ctl-note" data-bind="digital-note">${esc(digitalNote(pin))}</p>
@@ -268,6 +274,7 @@ function outputInspector(state, pin) {
         <svg class="wave-svg" data-bind="wave" viewBox="0 0 320 72" preserveAspectRatio="none" aria-hidden="true">${waveSvgMarkup(d.duty)}</svg>
         <span class="wave-meta" data-bind="wave-meta">${esc(fmtFreq(d.freq))} · DUTY ${d.duty}%</span>
       </div>
+
       <div class="duty-row">
         <div>
           <label class="field-label" for="duty">占空比</label>
@@ -279,19 +286,31 @@ function outputInspector(state, pin) {
       <div class="chip-row" aria-label="占空比快捷值">
         ${[0, 25, 50, 75, 100].map((v) => `<button type="button" class="chip" data-action="duty-preset" data-duty="${v}">${v}%</button>`).join('')}
       </div>
+
+      <div class="pwm-divider"></div>
+
+      <div class="freq-top">
+        <div>
+          <label class="field-label" for="freq-range">频率（对数刻度）</label>
+          <div class="big-value big-value--freq"><span data-bind="freq-display">${esc(fmtFreq(d.freq))}</span></div>
+        </div>
+        <div class="raw-readout">LEDC <span data-bind="freq-bits">≈ ${pwmEffectiveBits(d.freq)} bit</span></div>
+      </div>
+      <input class="range range--freq" type="range" id="freq-range" min="0" max="1000" step="1" value="${fpos}" data-role="freq-range" style="--val:${(fpos / 10).toFixed(1)}%" aria-label="PWM 频率（对数滑块，1 Hz 至 40 MHz）">
+      <div class="range-scale" aria-hidden="true"><span>1 Hz</span><span>≈ 6.3 kHz</span><span>40 MHz</span></div>
+      <div class="chip-row" aria-label="常用频率">
+        ${FREQ_PRESETS.map(([f, label]) => `<button type="button" class="chip chip--freq" data-action="freq-preset" data-freq="${f}">${label}</button>`).join('')}
+      </div>
       <div class="freq-row">
-        <label class="field-label" for="freq">频率</label>
+        <label class="field-label" for="freq-hz">精确值</label>
         <div class="freq-field">
-          <input type="number" id="freq" min="1" max="40000" step="1" inputmode="numeric" value="${d.freq}" data-role="freq" aria-label="PWM 频率（Hz）">
+          <input type="number" id="freq-hz" min="${PWM_FREQ_MIN}" max="${PWM_FREQ_MAX}" step="1" inputmode="numeric" value="${d.freq}" data-role="freq-hz" aria-label="PWM 精确频率（Hz）">
           <span>Hz</span>
         </div>
         <button type="button" class="btn-mini" data-action="apply-freq">应用</button>
       </div>
-      <div class="chip-row" aria-label="常用频率">
-        ${FREQ_PRESETS.map(([f, label]) => `<button type="button" class="chip" data-action="freq-preset" data-freq="${f}">${label}</button>`).join('')}
-      </div>
       <div class="pwm-actions">
-        <button type="button" class="btn-subtle" data-action="stop-pwm" data-bind="stop-pwm"${pwmOn ? '' : ' hidden'}>关闭输出（占空比 0%）</button>
+        <button type="button" class="btn-subtle" data-action="stop-pwm" data-bind="stop-pwm"${pwmOn ? '' : ' hidden'}>退出 PWM 并关闭输出</button>
       </div>
       <p class="ctl-note" data-bind="pwm-note">${esc(pwmNote(pin))}</p>
     </section>
@@ -346,25 +365,25 @@ function inputInspector(state, pin) {
 /* ------------------------------------------------------------------ */
 
 function digitalNote(pin) {
-  if (pin.pwm && pin.pwm.active) return 'PWM 正在接管该引脚，数字输出暂时不可用。将占空比设为 0% 可关闭输出。';
+  if (pin.pwm && pin.pwm.active) return 'PWM 正在运行。点击“开”或“关”会退出 PWM 并恢复数字输出。';
   if (pin.registered && pin.mode === 'in') return '该引脚在设备配置中为输入模式，无法输出；如需输出请修改配置后重启设备。';
   if (!pin.registered) return `首次操作会自动把 GPIO${pin.gpio} 以输出模式写入设备配置，无需重启。`;
-  return '输出为 3.3 V 逻辑；驱动继电器、电机等负载时请加三极管或驱动模块。';
+  return '开 = 输出高电平（3.3 V），关 = 输出低电平（0 V）。驱动继电器、电机等负载时请加三极管或驱动模块。';
 }
 
 function pwmTag(pin) {
   if (pin.pwm && pin.pwm.active) return pin.pwm.dutyPercent > 0 ? `运行中 · ${fmtFreq(pin.pwm.freq)}` : '运行中 · 0%';
-  return '10-bit · 1 Hz–40 kHz';
+  return 'LEDC · 1 Hz–40 MHz';
 }
 
 function pwmNote(pin) {
   if (pin.pwm && pin.pwm.active) {
     if (pin.pwm.dutyPercent > 0) {
-      return `正在输出 ${fmtFreq(pin.pwm.freq)} 方波，占空比 ${pin.pwm.dutyPercent}%（duty ${pin.pwm.dutyRaw}/1023）。`;
+      return `正在输出 ${fmtFreq(pin.pwm.freq)} 方波，占空比 ${pin.pwm.dutyPercent}%（duty ${pin.pwm.dutyRaw}/1023）。点击“开/关”或上方按钮可退出 PWM。`;
     }
-    return '占空比 0%，引脚保持低电平；PWM 仍由 LEDC 接管。';
+    return 'PWM 占空比 0%，引脚保持低电平；点击“开/关”或上方按钮可退出 PWM 并恢复数字输出。';
   }
-  return '拖动占空比或点击快捷值即启动 PWM；频率可在启动前先预设。';
+  return '拖动占空比或点击快捷值即启动 PWM。频率范围 1 Hz–40 MHz 已在设备实测；频率越高，LEDC 自动降低占空比有效位数。';
 }
 
 /* ------------------------------------------------------------------ */
@@ -555,6 +574,10 @@ export function createUI({ root, store }) {
     updateInspectorDynamic(state);
   }
 
+  function updateWaveMeta(pin, d) {
+    setI('[data-bind="wave-meta"]', `${fmtFreq(d.freq)} · DUTY ${d.duty}%`);
+  }
+
   function updateDutyVisuals(pin, d, syncSlider = true) {
     const slider = iq('[data-role="duty"]');
     if (slider) {
@@ -565,18 +588,26 @@ export function createUI({ root, store }) {
     setI('[data-bind="duty-raw"]', dutyToRaw(d.duty));
     const wave = iq('[data-bind="wave"]');
     if (wave) wave.innerHTML = waveSvgMarkup(d.duty);
-    setI('[data-bind="wave-meta"]', `${fmtFreq(d.freq)} · DUTY ${d.duty}%`);
+    updateWaveMeta(pin, d);
     for (const chip of els.inspector.querySelectorAll('[data-action="duty-preset"]')) {
       chip.classList.toggle('is-active', Number(chip.dataset.duty) === d.duty);
     }
   }
 
-  function updateFreqVisuals(pin, d, syncInput = true) {
-    const input = iq('[data-role="freq"]');
+  function updateFreqVisuals(pin, d, { syncRange = true, syncInput = true } = {}) {
+    const pos = freqToSlider(d.freq);
+    const range = iq('[data-role="freq-range"]');
+    if (range) {
+      if (syncRange && Number(range.value) !== pos) range.value = pos;
+      range.style.setProperty('--val', `${(pos / 10).toFixed(1)}%`);
+    }
+    const input = iq('[data-role="freq-hz"]');
     if (input && syncInput && document.activeElement !== input && Number(input.value) !== d.freq) {
       input.value = d.freq;
     }
-    setI('[data-bind="wave-meta"]', `${fmtFreq(d.freq)} · DUTY ${d.duty}%`);
+    setI('[data-bind="freq-display"]', fmtFreq(d.freq));
+    setI('[data-bind="freq-bits"]', `≈ ${pwmEffectiveBits(d.freq)} bit`);
+    updateWaveMeta(pin, d);
     for (const chip of els.inspector.querySelectorAll('[data-action="freq-preset"]')) {
       chip.classList.toggle('is-active', Number(chip.dataset.freq) === d.freq);
     }
@@ -630,21 +661,23 @@ export function createUI({ root, store }) {
       return;
     }
 
-    // output-capable GPIO
+    // output-capable GPIO: digital buttons remain available during PWM to exit it
     const pwmOn = !!pin.pwm.active;
     const blocked = pin.registered && pin.mode === 'in';
-    const disabled = pwmOn || blocked;
     const lowBtn = iq('[data-action="set-low"]');
     const highBtn = iq('[data-action="set-high"]');
-    const lowOn = !disabled && pin.registered && pin.value === 0;
-    const highOn = !disabled && pin.registered && pin.value === 1;
+    const lowOn = !blocked && !pwmOn && pin.registered && pin.value === 0;
+    const highOn = !blocked && !pwmOn && pin.registered && pin.value === 1;
     for (const [btn, on] of [[lowBtn, lowOn], [highBtn, highOn]]) {
       if (!btn) continue;
-      btn.disabled = disabled;
+      btn.disabled = blocked;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     const digitalCard = iq('[data-card="digital"]');
-    if (digitalCard) digitalCard.classList.toggle('is-locked', pwmOn || blocked);
+    if (digitalCard) {
+      digitalCard.classList.toggle('is-locked', blocked);
+      digitalCard.classList.toggle('is-pwm-exit', pwmOn && !blocked);
+    }
     setI('[data-bind="digital-tag"]', pin.registered ? pin.name : '点击即自动注册');
     setI('[data-bind="digital-note"]', digitalNote(pin));
 
@@ -659,7 +692,9 @@ export function createUI({ root, store }) {
     const dutyEl = iq('[data-role="duty"]');
     const dutyBusy = dutyEl && document.activeElement === dutyEl;
     updateDutyVisuals(pin, d, !dutyBusy);
-    updateFreqVisuals(pin, d, true);
+    const rangeEl = iq('[data-role="freq-range"]');
+    const rangeBusy = rangeEl && document.activeElement === rangeEl;
+    updateFreqVisuals(pin, d, { syncRange: !rangeBusy, syncInput: true });
   }
 
   /* ---------------- inspector events ---------------- */
@@ -669,27 +704,30 @@ export function createUI({ root, store }) {
   }
 
   function readFreqInput() {
-    const input = iq('[data-role="freq"]');
+    const input = iq('[data-role="freq-hz"]');
     let value = Math.round(Number(input ? input.value : 1000));
     if (!Number.isFinite(value)) value = 1000;
-    value = clamp(value, 1, 40000);
+    value = clamp(value, PWM_FREQ_MIN, PWM_FREQ_MAX);
     if (input) input.value = value;
     return value;
   }
 
-  function applyFreqFromInput(pin) {
+  function commitFreq(pin, freq, { toastIfIdle = false } = {}) {
     if (!pin) return;
     const d = draftFor(pin);
-    const freq = readFreqInput();
-    const changed = freq !== d.freq;
-    d.freq = freq;
-    updateFreqVisuals(pin, d, true);
-    setI('[data-bind="wave-meta"]', `${fmtFreq(d.freq)} · DUTY ${d.duty}%`);
+    const next = clamp(Math.round(Number(freq) || 1000), PWM_FREQ_MIN, PWM_FREQ_MAX);
+    const changed = next !== d.freq;
+    d.freq = next;
+    updateFreqVisuals(pin, d, { syncRange: true, syncInput: true });
     if (pin.pwm.active) {
-      if (changed || pin.pwm.freq !== freq) store.applyPwm(pin.gpio, { freq, dutyPercent: d.duty });
-    } else if (changed) {
-      store.toast(`频率已预设为 ${fmtFreq(freq)}，拖动占空比即可启动 PWM`, 'info');
+      if (changed || pin.pwm.freq !== next) store.applyPwm(pin.gpio, { freq: next, dutyPercent: d.duty });
+    } else if (changed && toastIfIdle) {
+      store.toast(`频率已预设为 ${fmtFreq(next)}，拖动占空比即可启动 PWM`, 'info');
     }
+  }
+
+  function applyFreqFromInput(pin) {
+    commitFreq(pin, readFreqInput(), { toastIfIdle: true });
   }
 
   els.inspector.addEventListener('click', (event) => {
@@ -714,15 +752,10 @@ export function createUI({ root, store }) {
     } else if (action === 'apply-freq' && pin) {
       applyFreqFromInput(pin);
     } else if (action === 'freq-preset' && pin) {
-      const d = draftFor(pin);
-      d.freq = clamp(Number(btn.dataset.freq) || 1000, 1, 40000);
-      updateFreqVisuals(pin, d, true);
-      if (pin.pwm.active) store.applyPwm(pin.gpio, { freq: d.freq, dutyPercent: d.duty });
+      commitFreq(pin, Number(btn.dataset.freq), { toastIfIdle: true });
     } else if (action === 'stop-pwm' && pin) {
-      const d = draftFor(pin);
-      d.duty = 0;
-      updateDutyVisuals(pin, d, true);
-      store.applyPwm(pin.gpio, { freq: d.freq, dutyPercent: 0 });
+      // Digital set makes the backend deinit PWM and restore plain GPIO output (OFF).
+      store.setLevel(pin.gpio, 0);
     } else if (action === 'enable-input' && pin) {
       store.enableInput(pin.gpio);
     }
@@ -731,12 +764,16 @@ export function createUI({ root, store }) {
   els.inspector.addEventListener('input', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
-    if (target.dataset.role !== 'duty') return;
     const pin = currentPin();
     if (!pin) return;
     const d = draftFor(pin);
-    d.duty = clamp(Number(target.value) || 0, 0, 100);
-    updateDutyVisuals(pin, d, false);
+    if (target.dataset.role === 'duty') {
+      d.duty = clamp(Number(target.value) || 0, 0, 100);
+      updateDutyVisuals(pin, d, false);
+    } else if (target.dataset.role === 'freq-range') {
+      d.freq = sliderToFreq(Number(target.value));
+      updateFreqVisuals(pin, d, { syncRange: false, syncInput: true });
+    }
   });
 
   els.inspector.addEventListener('change', (event) => {
@@ -745,11 +782,17 @@ export function createUI({ root, store }) {
     const pin = currentPin();
     if (!pin) return;
     const d = draftFor(pin);
-    if (target.dataset.role === 'duty') {
+    const role = target.dataset.role;
+    if (role === 'duty') {
       d.duty = clamp(Number(target.value) || 0, 0, 100);
       updateDutyVisuals(pin, d, true);
       store.applyPwm(pin.gpio, { freq: d.freq, dutyPercent: d.duty });
-    } else if (target.dataset.role === 'freq') {
+    } else if (role === 'freq-range') {
+      const freq = sliderToFreq(Number(target.value));
+      const wasActive = !!pin.pwm.active;
+      commitFreq(pin, freq, { toastIfIdle: false });
+      if (!wasActive) store.toast(`频率已预设为 ${fmtFreq(freq)}，拖动占空比可启动 PWM`, 'info');
+    } else if (role === 'freq-hz') {
       applyFreqFromInput(pin);
     }
   });
@@ -757,7 +800,7 @@ export function createUI({ root, store }) {
   els.inspector.addEventListener('keydown', (event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
-    if (event.key === 'Enter' && target.dataset.role === 'freq') {
+    if (event.key === 'Enter' && target.dataset.role === 'freq-hz') {
       event.preventDefault();
       applyFreqFromInput(currentPin());
     }

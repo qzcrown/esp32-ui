@@ -167,7 +167,7 @@ export const PINOUT = [
   {
     key: 'gpio2', gpio: 2, label: 'D2', sub: 'GPIO 2', side: 'right', slot: 11,
     kind: 'gpio', tags: ['ADC2_CH2', 'TOUCH2'], strapping: true, onboardLed: true,
-    blurb: '通用输入输出，支持 PWM。多数 DevKit V1 的板载 LED 接在此引脚，高电平点亮。',
+    blurb: 'D2（GPIO2）与板载 LED 是同一个物理引脚：现有设备配置把它命名为 led。把 GPIO2 设为“开”时板载 LED 同步点亮，并不是两个独立接口。',
     warnings: ['启动引导引脚：复位时必须为低电平或悬空，外接上拉可能影响程序下载。'],
   },
   {
@@ -242,8 +242,8 @@ export function pinState(pin) {
       : { kind: 'input-low', label: '低电平', detail: '0 V · 输入' };
   }
   return pin.value
-    ? { kind: 'high', label: '高电平', detail: '3.3 V · 输出' }
-    : { kind: 'low', label: '低电平', detail: '0 V · 输出' };
+    ? { kind: 'high', label: '开', detail: 'ON · 高电平 3.3 V' }
+    : { kind: 'low', label: '关', detail: 'OFF · 低电平 0 V' };
 }
 
 export function statePillClass(kind) {

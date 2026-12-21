@@ -1,5 +1,5 @@
 import { PINOUT, PIN_BY_GPIO, canPwm, pinState } from './pins.js';
-import { clamp, dutyToRaw, fmtFreq } from './util.js';
+import { clamp, dutyToRaw, fmtFreq, PWM_FREQ_MIN, PWM_FREQ_MAX } from './util.js';
 
 const POLL_MS = 3000;
 const MAX_LOG = 7;
@@ -276,34 +276,36 @@ export function createStore(api, mode) {
     const pin = pinByGpio(gpio);
     if (!pin || !canPwm(pin)) return Promise.resolve();
     return enqueue(pin.key, () => pinAction(pin, `设置 GPIO${gpio}`, async () => {
+      const wasPwm = !!pin.pwm.active;
       const name = await ensureRegistered(pin, 'out');
       const res = await api.gpio(name, { action: 'set', value: value ? 1 : 0 });
       const actual = res && res.value !== undefined && res.value !== null ? (Number(res.value) ? 1 : 0) : (value ? 1 : 0);
+      // The backend detaches LEDC and re-inits the pin as plain GPIO on any digital set.
+      if (wasPwm) pin.pwm = { ...pin.pwm, active: false };
       pin.value = actual;
-      log(`${name} · GPIO${gpio} → ${actual ? 'HIGH 3.3 V' : 'LOW 0 V'}`, 'ok');
+      const stateText = actual ? '开 (ON) · 3.3 V' : '关 (OFF) · 0 V';
+      log(wasPwm ? `退出 PWM · ${name} · GPIO${gpio} → ${stateText}` : `${name} · GPIO${gpio} → ${stateText}`, 'ok');
     }));
   }
 
   function toggle(gpio) {
     const pin = pinByGpio(gpio);
     if (!pin || !canPwm(pin)) return Promise.resolve();
-    if (pin.pwm.active) {
-      toast('PWM 正在接管该引脚，请在控制台调整占空比', 'info');
-      return Promise.resolve();
-    }
+    // Double-click / space-toggle while PWM is active: leave PWM and turn the output ON.
+    if (pin.pwm.active) return setLevel(gpio, 1);
     return enqueue(pin.key, () => pinAction(pin, `翻转 GPIO${gpio}`, async () => {
       const name = await ensureRegistered(pin, 'out');
       const res = await api.gpio(name, { action: 'toggle' });
       const actual = res && res.value !== undefined && res.value !== null ? (Number(res.value) ? 1 : 0) : (pin.value ? 0 : 1);
       pin.value = actual;
-      log(`${name} · GPIO${gpio} 翻转 → ${actual ? 'HIGH 3.3 V' : 'LOW 0 V'}`, 'ok');
+      log(`${name} · GPIO${gpio} 翻转 → ${actual ? '开 (ON) · 3.3 V' : '关 (OFF) · 0 V'}`, 'ok');
     }));
   }
 
   function applyPwm(gpio, { freq, dutyPercent }) {
     const pin = pinByGpio(gpio);
     if (!pin || !canPwm(pin)) return Promise.resolve();
-    const f = clamp(Math.round(Number(freq) || 1000), 1, 40000);
+    const f = clamp(Math.round(Number(freq) || 1000), PWM_FREQ_MIN, PWM_FREQ_MAX);
     const d = clamp(Math.round(Number(dutyPercent) || 0), 0, 100);
     const raw = dutyToRaw(d);
     return enqueue(pin.key, () => pinAction(pin, `PWM GPIO${gpio}`, async () => {

@@ -115,10 +115,12 @@ export function createDemoApi() {
       }
       if (action === 'set') {
         values[name] = payload.value ? 1 : 0;
+        delete pwms[name];
       } else if (action === 'toggle') {
         values[name] = current ? 0 : 1;
+        delete pwms[name];
       } else if (action === 'pwm') {
-        const freq = Math.max(1, Math.round(Number(payload.freq) || 1000));
+        const freq = Math.min(40000000, Math.max(1, Math.round(Number(payload.freq) || 1000)));
         const duty = Math.max(0, Math.min(1023, Math.round(Number(payload.duty) || 0)));
         pwms[name] = { freq, duty };
       }

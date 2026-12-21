@@ -6,14 +6,42 @@ export function esc(value) {
   ));
 }
 
+export const PWM_FREQ_MIN = 1;
+// Verified on the real ESP32 (MicroPython v1.29.0, APB 80 MHz): pwm.freq()
+// accepts 1 Hz..40 MHz and rejects 40 MHz + 1 Hz (50% max clock).
+export const PWM_FREQ_MAX = 40000000;
+
 export function fmtFreq(hz) {
-  const n = Number(hz) || 0;
+  const n = Math.max(0, Number(hz) || 0);
+  if (n >= 1000000) {
+    const m = n / 1000000;
+    const text = Number.isInteger(m) ? String(m) : String(Number(m.toFixed(m < 10 ? 3 : 2)));
+    return `${text} MHz`;
+  }
   if (n >= 1000) {
     const k = n / 1000;
     const text = Number.isInteger(k) ? String(k) : String(Number(k.toFixed(k < 10 ? 2 : 1)));
     return `${text} kHz`;
   }
   return `${Math.round(n)} Hz`;
+}
+
+/** Logarithmic frequency slider: position 0..1000 <-> 1 Hz..40 MHz. */
+export function freqToSlider(hz) {
+  const f = clamp(Number(hz) || PWM_FREQ_MIN, PWM_FREQ_MIN, PWM_FREQ_MAX);
+  return Math.round((Math.log(f / PWM_FREQ_MIN) / Math.log(PWM_FREQ_MAX / PWM_FREQ_MIN)) * 1000);
+}
+
+export function sliderToFreq(pos) {
+  const p = clamp(Number(pos) || 0, 0, 1000);
+  return clamp(Math.round(PWM_FREQ_MIN * (PWM_FREQ_MAX / PWM_FREQ_MIN) ** (p / 1000)), PWM_FREQ_MIN, PWM_FREQ_MAX);
+}
+
+/** LEDC auto-selects its duty resolution from the requested frequency. */
+export function pwmEffectiveBits(hz) {
+  const f = clamp(Number(hz) || 1000, PWM_FREQ_MIN, PWM_FREQ_MAX);
+  const src = f < 10 ? 1000000 : 80000000;
+  return clamp(Math.floor(Math.log2(src / f)), 1, 16);
 }
 
 export function fmtUptime(totalSeconds) {
