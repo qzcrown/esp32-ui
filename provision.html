@@ -1,13 +1,29 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="app.css">
-<title>ESP32 蓝牙配网</title></head><body>
-<div class="container">
-  <h1>ESP32 蓝牙配网</h1>
-  <p>适用于 Android Chrome / 桌面 Chrome。设备未配置 WiFi 时才会出现。</p>
-  <label>SSID <input id="ssid" placeholder="WiFi 名称"></label>
-  <label>密码 <input id="pw" type="password" placeholder="WiFi 密码"></label>
-  <button id="connect">搜索并配网</button>
-  <p id="status"></p>
-</div>
-<script src="provision.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05090b">
+  <title>ESP32 蓝牙配网 · PINLAB</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2305090b'/%3E%3Crect x='7' y='7' width='10' height='10' rx='2' fill='none' stroke='%2354f0c2' stroke-width='1.6'/%3E%3Crect x='10' y='10' width='4' height='4' rx='1' fill='%2354f0c2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body class="provision-page">
+  <main class="provision-card">
+    <span class="eyebrow">BLE PROVISIONING · NUS</span>
+    <h1>ESP32 蓝牙配网</h1>
+    <p>适用于 Android Chrome 或桌面 Chrome。设备未配置 WiFi 时会开启蓝牙服务，填写 2.4 GHz WiFi 凭证后通过 BLE 发送给设备，保存成功后设备会自动重启。</p>
+    <label class="field">
+      <span>WiFi 名称（SSID）</span>
+      <input id="ssid" maxlength="32" placeholder="2.4 GHz WiFi 名称" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>WiFi 密码</span>
+      <input id="pw" type="password" maxlength="64" placeholder="开放网络可留空">
+    </label>
+    <button id="connect" class="btn btn-primary" type="button">搜索设备并通过蓝牙配网</button>
+    <p id="status" class="provision-status" data-tone="info">等待开始…</p>
+  </main>
+  <script src="provision.js"></script>
+</body>
+</html>

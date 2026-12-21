@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05090b">
+  <title>PINLAB · ESP32 引脚控制台</title>
+  <meta name="description" content="ESP32 DevKit V1 的现代化 GPIO / PWM 网页控制台，提供 2D 板图与 three.js 3D 模型。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2305090b'/%3E%3Crect x='7' y='7' width='10' height='10' rx='2' fill='none' stroke='%2354f0c2' stroke-width='1.6'/%3E%3Crect x='10' y='10' width='4' height='4' rx='1' fill='%2354f0c2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="./app.css">
+  <style>
+    html, body { margin: 0; background: #05090b; color: #e9f3ef; }
+    #boot { font-family: ui-monospace, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <div id="boot">
+    <div class="boot-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.6"/><rect x="9.3" y="9.3" width="5.4" height="5.4" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></svg>
+    </div>
+    <strong>PINLAB</strong>
+    <p>正在载入引脚控制台…</p>
+  </div>
+  <div id="app"></div>
+  <noscript><p style="padding:24px;text-align:center">PINLAB 需要启用 JavaScript 才能运行。</p></noscript>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

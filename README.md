@@ -1,48 +1,130 @@
-# ESP32 管理前端（jsDelivr CDN）
+# PINLAB — ESP32 引脚控制台前端（CDN / Cloudflare Pages）
 
-这个文件夹可直接作为 GitHub 仓库根目录使用，里面只放两个静态文件：`app.js`、`app.css`。
-页面外壳 `index.html` 留在 ESP32 本地，**不要**放到这里——浏览器必须从设备加载页面，才能与 `/api/...` 同源。
+本目录是一个可直接发布的静态站点，也是 jsDelivr 的 GitHub 仓库内容（`qzcrown/esp32-ui`）。
+界面完全重写自零：暗色仪器风格、SPA 式单页应用、2D 板图 + three.js 3D 模型、引脚点击控制与 PWM 控制。
 
-## 发布到 jsDelivr
+## 目录结构
 
-1. 在 GitHub 新建一个**公开**仓库（例如 `esp32-ui`），把本目录内容推到仓库根目录（`main` 分支）。
-   jsDelivr 的 `gh` 端点只服务公开仓库，私有仓库不会生效。
-2. 打 tag 并推送：
-   ```bash
-   git tag v1
-   git push origin v1
-   ```
-3. 得到 CDN 地址：
-   - `https://cdn.jsdelivr.net/gh/<用户名>/<仓库名>@v1/app.js`
-   - `https://cdn.jsdelivr.net/gh/<用户名>/<仓库名>@v1/app.css`
-4. 把 ESP32 上 `/index.html` 中的 `YOUR_USER/esp32-ui@1` 替换成 `<用户名>/<仓库名>@v1`，然后重启设备。
-   替换后浏览器打开 `http://<设备IP>/` 即可看到完整界面。
+```
+cdn-github/
+├── index.html          完整页面入口（Cloudflare Pages / Workers 静态托管；无设备时自动进入演示模式）
+├── app.css             全部样式（字体从 jsDelivr 加载 Space Grotesk / JetBrains Mono）
+├── provision.html      Web Bluetooth (BLE NUS) 配网页，配合 /provision 路径使用
+├── provision.js        BLE 配网逻辑（未改动协议）
+├── README.md
+└── js/
+    ├── main.js         启动：探测 /api → 真实设备；否则演示模式
+    ├── api.js          真实设备 HTTP API 客户端（仅使用后端既有接口）
+    ├── demo.js         浏览器内模拟器（与后端相同的接口形状与行为，仅用于无设备预览/测试）
+    ├── pins.js         ESP32 DevKit V1 30 引脚物理排列、能力与警告元数据
+    ├── store.js        状态管理：配置/状态同步、自动注册引脚、队列、重启监听、轮询
+    ├── ui.js           外壳、顶栏、Inspector 控制台、事件绑定、toast
+    ├── view2d.js       内联 SVG 板图（纯手绘，无外部图片）
+    ├── view3d.js       three.js 程序化 3D 模型（three@0.180.0 动态 import 自 jsDelivr）
+    ├── device-dialog.js 设备面板：概览、WiFi 配网、重启、分块 OTA 文件更新
+    ├── sha256.js       纯 JS SHA-256（http 页面没有 crypto.subtle）
+    └── util.js         格式化、波形 SVG 等小工具
+```
 
-提示：jsDelivr 会按 tag/commit 缓存；修改前端后要打新 tag（或用 `https://purge.jsdelivr.net/gh/...` 清缓存）。
+## 两种运行方式
 
-## 工作原理
+1. **真实设备（主用法）**
+   ESP32 上的 `/index.html` 只是一个约 3 KB 的极简外壳：内联启动动画、CDN 样式/模块入口，以及 CDN
+   不可达时的 WiFi 配网兜底表单。浏览器从 `http://<设备IP>/` 打开页面，外壳加载
+   `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v3/app.css` 与 `.../js/main.js`。
+   因此页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
 
-设备返回的 `index.html` 是一个极简外壳：内联配网表单 + 通过 HTTPS 引用本仓库的 JS/CSS。
-浏览器加载页面后，CDN 的 `app.js` 接管界面，调用同源的 `http://<设备IP>/api/...`，因此无需 CORS，
-也不会被 HTTPS 页面加载 HTTP 接口的混合内容策略拦截。
+2. **Cloudflare Pages / jsDelivr 直接预览（演示模式）**
+   直接打开 `https://esp32-ui.pages.dev/` 或 `https://esp32-ui.qzc-zzz.workers.dev/`：页面没有同源设备
+   `/api`，会自动启用 `demo.js` 模拟器（顶栏显示「演示模式 / DEMO」），所有交互（自动注册、电平、PWM、
+   重启、配网、OTA）都可用，便于没有硬件时预览或验收 UI。也可用 `?demo=1` 强制演示模式。
 
-## 接口契约
+   真实设备控制只能通过设备同源页面完成：设备后端没有 CORS 头，HTTPS 页面也无法直接请求局域网 HTTP API。
+
+## 交互说明
+
+- **2D 板图**：手绘 DevKit V1 30 针板图（EN、VP、VN、D34/35、D32/33、D25/26/27、D14/12/13、GND、VIN、
+  D23/22、TX0/RX0、D21/19/18、D5、TX2/RX2、D4、D2、D15、GND、3V3）。点击焊盘/标签选择引脚；LED 点与光晕显示
+  高电平（青绿）、低电平（灰蓝）、PWM（琥珀，亮度随占空比）；板载 LED 同步响应 GPIO2。
+- **3D 模型**：three.js 程序化生成 PCB、金属屏蔽罩 ESP32-WROOM-32E、PCB 天线、CP2102、AMS1117、阻容、
+  EN/BOOT 按键、Micro-USB、双侧 30 针排针。支持拖拽旋转、滚轮缩放、悬停 tooltip、单击选中、双击翻转输出引脚，
+  支持「重置视角」。WebGL / three.js 加载失败时给出重试界面，不影响 2D 与全部控制功能。
+- **数字输出**：`0 V / 3.3 V` 两个大按钮直接调用 `POST /api/gpio {action:"set"}`。
+- **PWM**：10-bit 占空比滑块（0–100%，换算 `duty = round(% * 1023 / 100)`）、快捷占空比、频率输入与常用频率
+  （50 Hz / 500 Hz / 1 kHz / 5 kHz / 20 kHz，范围 1 Hz–40 kHz），实时方波预览；发送 `{action:"pwm", freq, duty}`。
+  PWM 启动后由 LEDC 接管，数字按钮禁用；「关闭输出（占空比 0%）」发 `duty: 0`。设备重启后恢复数字输出。
+- **仅输入引脚**（GPIO34/35/36/39）：以 `mode:"in", pull_up:true` 注册后轮询 `/api/status` 显示实时电平；
+  无内部上下拉，界面会提示外接电阻。
+- **电源/复位引脚**（EN、GND、VIN、3V3）：只展示说明，不提供控制。
+- **自动注册引脚**：后端只认识 `/config.json` 中已登记的 `gpio.<name>`。点击未登记的 GPIO 引脚执行操作时，
+  前端先调用 `POST /api/config {action:"set", values:{"gpio.<name>": {...}}}`（`controller.config_action` 对
+  `gpio.` 前缀放行，`controller._pin` 按需惰性创建 `machine.Pin`，无需重启），再调用 `/api/gpio`。已有配置名
+  （如 `led` → GPIO2）会被保留并优先使用，新引脚命名为 `io<GPIO>`。
+- **设备面板**（右上角齿轮）：设备/固件/堆/WiFi 概览、`POST /api/provision` WiFi 配网、`POST /api/reboot`、
+  分块 OTA 文件更新（16 KB/块，浏览器本地 SHA-256，`/api/update/{begin,chunk,commit}`）。设备重启期间页面显示
+  「设备重启中」并自动轮询上线后重新同步配置与状态。
+- 顶栏 3 秒轮询 `/api/status`；断线显示「连接中断」，恢复后自动重读配置、清零 PWM 标记并提示。
+
+## 接口契约（未修改后端）
 
 | 方法 | 路径 | 请求 | 返回 |
 |---|---|---|---|
-| GET | /api/status | - | `{device_id, fw, uptime_s, heap_free, wifi, gpio}` |
-| GET | /api/config | - | 完整配置对象 |
-| GET | /api/gpio | - | `{gpio:{name:0/1}}` |
-| POST | /api/provision | `{ssid,password}` | `{ok,result}` |
-| POST | /api/config | `{action:"get"}` 或 `{action:"set",values:{...}}` | `{ok,result}` |
-| POST | /api/gpio | `{name,action:"set/get/toggle/pwm",value}` | `{ok,result}` |
-| POST | /api/reboot | `{}` | `{ok,result}` |
-| POST | /api/update/begin | `{path,size,sha256}` | `{ok,result}` |
-| POST | /api/update/chunk?offset=N | 原始字节 | `{ok,result}` |
-| POST | /api/update/commit | `{}` | `{ok,result}` |
+| GET | `/api/status` | - | `{device_id, fw, uptime_s, heap_free, wifi, gpio}` |
+| GET | `/api/config` | - | 完整配置对象 |
+| GET | `/api/gpio` | - | `{gpio:{name:0/1}}` |
+| POST | `/api/gpio` | `{name, action:"set/get/toggle/pwm", value?, freq?, duty?}` | `{ok, result:{name, value}}` |
+| POST | `/api/config` | `{action:"get"}` 或 `{action:"set",values:{...}}` | `{ok, result}` |
+| POST | `/api/provision` | `{ssid,password}` | `{ok, result}` |
+| POST | `/api/reboot` | `{}` | `{ok, result}` |
+| POST | `/api/update/begin` | `{path,size,sha256}` | `{ok, result}` |
+| POST | `/api/update/chunk?offset=N` | 原始字节（`application/octet-stream`） | `{ok, result:{written}}` |
+| POST | `/api/update/commit` | `{}` | `{ok, result}` |
 
-错误返回：`{ok:false, error:"..."}`，HTTP 状态码 400/403/404/500。
-
+错误返回 `{ok:false, error:"..."}`，HTTP 400/403/404/500。`duty` 为 0–1023（MicroPython ESP32 PWM 10-bit）。
 文件更新白名单：`/main.py`、`/core/config.py`、`/core/web.py`、`/core/mqtt.py`、`/core/controller.py`。
 
-SHA-256 在浏览器端用纯 JS 计算（页面是 http，无法用 `crypto.subtle`）。
+## 发布到 GitHub / jsDelivr
+
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v3`：
+
+```bash
+# 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
+git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
+rsync -a --delete --exclude .git ./cdn-github/ /tmp/esp32-ui-pub/
+cd /tmp/esp32-ui-pub
+git add -A && git commit -m "feat: PINLAB UI v3 (2D/3D pin console + PWM)"
+git tag -f v3 && git push origin main && git push -f origin v3
+```
+
+jsDelivr 地址（设备外壳引用的就是这些）：
+
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v3/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v3/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v3`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v3/js/main.js`（按需）。
+
+## 发布到 Cloudflare Pages / Workers
+
+```bash
+# 首次创建 Pages 项目（只需一次）
+wrangler pages project create esp32-ui --production-branch main
+# 部署完整站点（含 index.html、演示模式、/provision）
+wrangler pages deploy cdn-github --project-name esp32-ui --branch main --commit-dirty=true
+# 同时更新既有 Workers 静态资源（esp32-ui.qzc-zzz.workers.dev）
+wrangler deploy
+```
+
+- Pages：`https://esp32-ui.pages.dev/`（以及 `/provision`）
+- Workers：`https://esp32-ui.qzc-zzz.workers.dev/`（以及 `/provision`）
+
+## 测试
+
+主机单元测试（Python）：
+
+```bash
+.venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
+```
+
+`tests/test_shell.py` 校验：设备外壳 < 4 KB、引用 `@v3` CDN 资源、兜底配网表单存在、CDN 资源与 ES 模块相对
+导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
+无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。
