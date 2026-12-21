@@ -73,7 +73,15 @@ export function createStore(api, mode) {
     }
   }
 
+  let lastErrorToast = { key: '', at: 0 };
+
   function toast(message, tone = 'info') {
+    const now = Date.now();
+    if (tone === 'error') {
+      // A reboot / WiFi hiccup usually fails several queued actions at once; show one toast.
+      if (lastErrorToast.key === message && now - lastErrorToast.at < 3500) return;
+      lastErrorToast = { key: message, at: now };
+    }
     emitEvent('toast', { message, tone });
   }
 

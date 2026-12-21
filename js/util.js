@@ -6,9 +6,10 @@ export function esc(value) {
   ));
 }
 
-export const PWM_FREQ_MIN = 1;
-// Verified on the real ESP32 (MicroPython v1.29.0, APB 80 MHz): pwm.freq()
-// accepts 1 Hz..40 MHz and rejects 40 MHz + 1 Hz (50% max clock).
+export const PWM_FREQ_MIN = 10;
+// MicroPython v1.29.0 on this ESP32 raises ValueError above 40 MHz (APB 80 MHz / 2).
+// Below 7 Hz its LEDC clock-source switch triggers a TG1WDT reset (tested: 8/7 Hz OK,
+// 6/5/4/3/2/1 Hz reset), so 10 Hz is the safe lower bound exposed to users.
 export const PWM_FREQ_MAX = 40000000;
 
 export function fmtFreq(hz) {
@@ -26,7 +27,7 @@ export function fmtFreq(hz) {
   return `${Math.round(n)} Hz`;
 }
 
-/** Logarithmic frequency slider: position 0..1000 <-> 1 Hz..40 MHz. */
+/** Logarithmic frequency slider: position 0..1000 <-> 10 Hz..40 MHz. */
 export function freqToSlider(hz) {
   const f = clamp(Number(hz) || PWM_FREQ_MIN, PWM_FREQ_MIN, PWM_FREQ_MAX);
   return Math.round((Math.log(f / PWM_FREQ_MIN) / Math.log(PWM_FREQ_MAX / PWM_FREQ_MIN)) * 1000);

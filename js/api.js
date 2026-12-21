@@ -30,7 +30,7 @@ export function createLiveApi(base = '/api') {
       res = await fetch(root + path, init);
     } catch (err) {
       const msg = err && err.name === 'AbortError'
-        ? '请求超时，设备没有响应'
+        ? '请求超时：设备无响应（可能正在重启或 WiFi 不稳定）'
         : '无法连接设备，请检查网络';
       throw new ApiError(msg, 0);
     } finally {

@@ -32,7 +32,7 @@ cdn-github/
 1. **真实设备（主用法）**
    ESP32 上的 `/index.html` 只是一个约 7 KB 的极简外壳。浏览器从 `http://<设备IP>/` 打开页面，外壳先探测
    可用资源源（优先 jsDelivr 主站，600 ms 内未响应则采用更快的 jsDelivr 镜像 fastly / gcore / testingcf，
-   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v5`）。
+   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v6`）。
    页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
    - **加载失败不再误弹配网**：只有 `GET /api/status` 显示设备处于 AP / 未联网状态（或打开 `?setup=1`）时才显示
      WiFi 配网表单。若设备已联网（STA 有 IP）但浏览器加载不到任何 CDN，则显示「页面资源加载失败」诊断面板，
@@ -59,9 +59,11 @@ cdn-github/
   `POST /api/gpio {action:"set", value:0|1}`。D2 与配置名 `led` 是同一物理引脚（GPIO2，接板载 LED），面板用
   「配置名 · led」标签明确标注。
 - **PWM**：10-bit 占空比滑块（0–100%，换算 `duty = round(% * 1023 / 100)`）与快捷值；频率使用**对数水平滑块**
-  （1 Hz–40 MHz，与占空比滑块一致）+ 常用频率 + 精确 Hz 输入，实时显示有效占空比位数与方波预览。
-  上限以真机为准：MicroPython v1.29.0 的 `pwm.freq()` 实测接受 1 Hz–40 MHz（40 MHz 回读 40 MHz，
+  （**10 Hz–40 MHz**，与占空比滑块一致）+ 常用频率 + 精确 Hz 输入，实时显示有效占空比位数与方波预览。
+  上限以真机为准：MicroPython v1.29.0 的 `pwm.freq()` 实测接受 10 Hz–40 MHz（40 MHz 回读 40 MHz，
   40,000,001 Hz 报错）；频率越高 LEDC 自动降低分辨率（20 kHz ≈ 11 bit，40 MHz ≈ 1 bit）。
+  **下限 10 Hz**：该固件低于 10 Hz 会切到 REF_TICK 时钟，实测 ≤6 Hz 触发 `TG1WDT_SYS_RESET` 整机复位
+  （8/7 Hz 正常，6/5/4/3/2/1 Hz 全部复位），因此前端与后端（`controller.py` 返回 400）都限制不低于 10 Hz。
   发送 `{action:"pwm", freq, duty}`。
 - **退出 PWM**：PWM 运行时「开 / 关」按钮保持可用，点击即发数字 `set`，由后端 `controller.gpio` 先
   `pwm.deinit()`、清理 PWM 与 Pin 缓存再按输出模式重新初始化引脚，真正切回普通 GPIO 输出；另有
@@ -94,30 +96,31 @@ cdn-github/
 | POST | `/api/update/commit` | `{}` | `{ok, result}` |
 
 错误返回 `{ok:false, error:"..."}`，HTTP 400/403/404/500。`duty` 为 0–1023（MicroPython `PWM.duty()` 10-bit
-用户接口，实际硬件分辨率随频率自动调整）；`freq` 为 1–40,000,000 Hz（设备实测上限）。
+用户接口，实际硬件分辨率随频率自动调整）；`freq` 合法范围为 10–40,000,000 Hz（真机实测上限 40 MHz，
+低于 10 Hz 会被后端以 400 拒绝，避免固件低频复位）。
 后端 `controller.py` 行为补充：`gpio` 的 `set` / `toggle` 在引脚处于 PWM 时会先 `deinit` 并重新初始化该
 `machine.Pin`，因此数字操作总是能退出 PWM 并恢复普通 GPIO 输出。
 文件更新白名单：`/main.py`、`/core/config.py`、`/core/web.py`、`/core/mqtt.py`、`/core/controller.py`。
 
 ## 发布到 GitHub / jsDelivr
 
-`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v5`：
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v6`：
 
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
 rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
-git add -A && git commit -m "feat: PINLAB UI v5 (2D/3D pin console + PWM)"
-git tag -f v5 && git push origin main && git push -f origin v5
+git add -A && git commit -m "feat: PINLAB UI v6 (2D/3D pin console + PWM)"
+git tag -f v6 && git push origin main && git push -f origin v6
 ```
 
 jsDelivr 地址（设备外壳引用的就是这些）：
 
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v5/app.css`
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v5/js/main.js`（相对导入其余 `js/*.js`）
-- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v5`。
-- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v5/js/main.js`（按需）。
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v6/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v6/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v6`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v6/js/main.js`（按需）。
 
 ## 发布到 Cloudflare Pages / Workers
 
@@ -145,6 +148,6 @@ wrangler deploy
 .venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
 ```
 
-`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v5` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
+`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v6` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
 导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
 无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。
