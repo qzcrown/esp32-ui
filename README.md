@@ -8,6 +8,7 @@
 ```
 cdn-github/
 ├── index.html          完整页面入口（Cloudflare Pages / Workers 静态托管；无设备时自动进入演示模式）
+├── _headers            Pages/Workers 响应头（Access-Control-Allow-Origin: *，供设备外壳跨域加载模块）
 ├── app.css             全部样式（字体从 jsDelivr 加载 Space Grotesk / JetBrains Mono）
 ├── provision.html      Web Bluetooth (BLE NUS) 配网页，配合 /provision 路径使用
 ├── provision.js        BLE 配网逻辑（未改动协议）
@@ -29,10 +30,15 @@ cdn-github/
 ## 两种运行方式
 
 1. **真实设备（主用法）**
-   ESP32 上的 `/index.html` 只是一个约 3 KB 的极简外壳：内联启动动画、CDN 样式/模块入口，以及 CDN
-   不可达时的 WiFi 配网兜底表单。浏览器从 `http://<设备IP>/` 打开页面，外壳加载
-   `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v4/app.css` 与 `.../js/main.js`。
-   因此页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
+   ESP32 上的 `/index.html` 只是一个约 7 KB 的极简外壳。浏览器从 `http://<设备IP>/` 打开页面，外壳先探测
+   可用资源源（优先 jsDelivr 主站，600 ms 内未响应则采用更快的 jsDelivr 镜像 fastly / gcore / testingcf，
+   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v5`）。
+   页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
+   - **加载失败不再误弹配网**：只有 `GET /api/status` 显示设备处于 AP / 未联网状态（或打开 `?setup=1`）时才显示
+     WiFi 配网表单。若设备已联网（STA 有 IP）但浏览器加载不到任何 CDN，则显示「页面资源加载失败」诊断面板，
+     提供「重新加载页面」和「手动打开 WiFi 配网」，不会要求已联网的设备重新配网。
+   - 3D 的 three.js 也按 jsDelivr 主站 → fastly → gcore → unpkg 顺序回退；JS 模块走 CORS，`_headers` 为
+     Pages/Workers 资源显式加上 `Access-Control-Allow-Origin: *`。
 
 2. **Cloudflare Pages / jsDelivr 直接预览（演示模式）**
    直接打开 `https://esp32-ui.pages.dev/` 或 `https://esp32-ui.qzc-zzz.workers.dev/`：页面没有同源设备
@@ -95,23 +101,23 @@ cdn-github/
 
 ## 发布到 GitHub / jsDelivr
 
-`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v4`：
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v5`：
 
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
 rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
-git add -A && git commit -m "feat: PINLAB UI v4 (2D/3D pin console + PWM)"
-git tag -f v4 && git push origin main && git push -f origin v4
+git add -A && git commit -m "feat: PINLAB UI v5 (2D/3D pin console + PWM)"
+git tag -f v5 && git push origin main && git push -f origin v5
 ```
 
 jsDelivr 地址（设备外壳引用的就是这些）：
 
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v4/app.css`
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v4/js/main.js`（相对导入其余 `js/*.js`）
-- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v4`。
-- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v4/js/main.js`（按需）。
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v5/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v5/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v5`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v5/js/main.js`（按需）。
 
 ## 发布到 Cloudflare Pages / Workers
 
@@ -139,6 +145,6 @@ wrangler deploy
 .venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
 ```
 
-`tests/test_shell.py` 校验：设备外壳 < 4 KB、引用 `@v4` CDN 资源、兜底配网表单存在、CDN 资源与 ES 模块相对
+`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v5` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
 导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
 无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。

@@ -7,7 +7,7 @@ import { esc, withTimeout } from './util.js';
 function removeBoot() {
   const boot = document.getElementById('boot');
   if (boot) boot.remove();
-  const fallback = document.getElementById('fallback');
+  const fallback = document.getElementById('fallback') || document.getElementById('panel');
   if (fallback) fallback.hidden = true;
 }
 
@@ -67,4 +67,7 @@ async function boot() {
   }
 }
 
-boot();
+if (!window.__PINLAB_BOOTING__) {
+  window.__PINLAB_BOOTING__ = true;
+  boot();
+}

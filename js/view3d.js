@@ -1,12 +1,34 @@
 import { PINOUT, PIN_BY_KEY, pinState } from './pins.js';
 import { clamp } from './util.js';
 
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js';
+const THREE_VERSION = '0.180.0';
+// Prefer jsDelivr, then other jsDelivr mirrors and unpkg if one is blocked.
+const THREE_URLS = [
+  `https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.module.min.js`,
+  `https://fastly.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.module.min.js`,
+  `https://gcore.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.module.min.js`,
+  `https://unpkg.com/three@${THREE_VERSION}/build/three.module.min.js`,
+];
 let threePromise = null;
+
+async function importFirst(urls) {
+  let lastError;
+  for (const url of urls) {
+    try {
+      return await import(/* webpackIgnore: true */ url);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('three.js unavailable');
+}
 
 export function preloadView3D() {
   if (!threePromise) {
-    threePromise = import(/* webpackIgnore: true */ THREE_URL);
+    threePromise = importFirst(THREE_URLS).catch((err) => {
+      threePromise = null;
+      throw err;
+    });
   }
   return threePromise;
 }
