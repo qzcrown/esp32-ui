@@ -32,7 +32,7 @@ cdn-github/
 1. **真实设备（主用法）**
    ESP32 上的 `/index.html` 只是一个约 7 KB 的极简外壳。浏览器从 `http://<设备IP>/` 打开页面，外壳先探测
    可用资源源（优先 jsDelivr 主站，600 ms 内未响应则采用更快的 jsDelivr 镜像 fastly / gcore / testingcf，
-   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v8`）。
+   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v9`）。
    页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
    - **加载失败不再误弹配网**：只有 `GET /api/status` 显示设备处于 AP / 未联网状态（或打开 `?setup=1`）时才显示
      WiFi 配网表单。若设备已联网（STA 有 IP）但浏览器加载不到任何 CDN，则显示「页面资源加载失败」诊断面板，
@@ -113,23 +113,23 @@ cdn-github/
 
 ## 发布到 GitHub / jsDelivr
 
-`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v8`：
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v9`：
 
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
 rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
-git add -A && git commit -m "feat: PINLAB UI v8 (2D/3D pin console + PWM)"
-git tag -f v8 && git push origin main && git push -f origin v8
+git add -A && git commit -m "feat: PINLAB UI v9 (2D/3D pin console + PWM)"
+git tag -f v9 && git push origin main && git push -f origin v9
 ```
 
 jsDelivr 地址（设备外壳引用的就是这些）：
 
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v8/app.css`
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v8/js/main.js`（相对导入其余 `js/*.js`）
-- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v8`。
-- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v8/js/main.js`（按需）。
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v9/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v9/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v9`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v9/js/main.js`（按需）。
 
 ## 发布到 Cloudflare Pages / Workers
 
@@ -157,6 +157,6 @@ wrangler deploy
 .venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
 ```
 
-`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v8` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
+`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v9` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
 导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
 无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。

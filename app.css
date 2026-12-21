@@ -1434,9 +1434,11 @@ kbd {
 .upload-bar { height: 5px; border-radius: 999px; background: rgba(150, 190, 185, 0.14); overflow: hidden; }
 .upload-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); box-shadow: 0 0 12px rgba(84, 240, 194, 0.6); transition: width 0.25s; }
 
-.danger-zone { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; }
+.danger-zone { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-bottom: 18px; }
+.danger-zone > div { width: 100%; }
 .danger-zone .dlg-title { margin-bottom: 0; }
-.danger-zone .dlg-note { margin: 4px 0 0; }
+.danger-zone .dlg-note { margin: 6px 0 0; max-width: 560px; }
+.danger-zone .btn-danger { min-width: 168px; }
 
 /* ------------------------------------------------------------------ */
 /* Provision page (BLE)                                                */
