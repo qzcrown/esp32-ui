@@ -62,7 +62,7 @@ body::before {
 }
 
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: not-allowed; }
 svg { flex: none; }
 code, kbd { font-family: var(--font-mono); }
@@ -849,6 +849,8 @@ kbd {
 }
 
 /* pin header */
+.pin-picker { display: none; }
+
 .pin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .pin-head-main { min-width: 0; }
 .pin-title {
@@ -1486,24 +1488,58 @@ body.provision-page {
   html, body { height: auto; }
   body { overflow-y: auto; overflow-x: hidden; }
   .app { height: auto; min-height: 100dvh; }
-  .topbar { padding: 0 14px; gap: 10px; }
+  .topbar {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+    gap: 10px;
+  }
   .brand-mark { width: 36px; height: 36px; border-radius: 11px; }
   .brand-name { font-size: 16px; letter-spacing: 0.2em; }
   .brand-sub { display: none; }
   .topbar-meta { display: none; }
+  .topbar-actions { margin-left: auto; }
   .conn-pill { padding: 0 11px; }
   .conn-ip { display: none; }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-    padding: 0 12px 16px;
+    padding: 0 max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     flex: none;
   }
   .stage-panel { height: min(72dvh, 720px); min-height: 560px; border-radius: 20px; }
   .inspector { border-radius: 20px; overflow: visible; min-height: 360px; }
   .inspector-inner { padding: 20px 18px 22px; }
+  .pin-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 18px 0;
+  }
+  .pin-picker label {
+    font: 600 9.5px var(--font-mono);
+    letter-spacing: 0.1em;
+    color: var(--dim);
+  }
+  .pin-picker select {
+    width: 100%;
+    height: 44px;
+    padding: 0 34px 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line-strong);
+    background-color: rgba(4, 9, 11, 0.68);
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 18px) 19px, calc(100% - 12px) 19px;
+    background-size: 6px 6px, 6px 6px;
+    background-repeat: no-repeat;
+    color: var(--text);
+    font: 600 13px var(--font-mono);
+    appearance: none;
+    -webkit-appearance: none;
+    outline: none;
+  }
+  .pin-picker select:focus { border-color: rgba(84, 240, 194, 0.55); box-shadow: 0 0 0 3px rgba(84, 240, 194, 0.1); }
   .quick-list { max-height: none; }
-  .toasts { bottom: 16px; }
+  .toasts { bottom: max(16px, env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 620px) {
@@ -1534,6 +1570,83 @@ body.provision-page {
   .stage-hint { max-width: 100%; left: 12px; right: 12px; text-align: center; }
   .level-btn { padding: 12px 11px; }
   .big-value span { font-size: 28px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Touch devices: larger tap targets + 16px inputs (avoids iOS zoom)   */
+/* ------------------------------------------------------------------ */
+
+@media (pointer: coarse) {
+  .icon-btn { width: 42px; height: 42px; border-radius: 13px; }
+  .icon-btn--sm { width: 40px; height: 40px; border-radius: 12px; }
+  .view3d-reset { min-height: 40px; }
+  .conn-pill { height: 42px; padding: 0 14px; }
+  .segmented button { height: 38px; padding: 0 14px; font-size: 11.5px; }
+  .badge { height: 30px; padding: 0 11px; }
+  .chip { height: 36px; padding: 0 12px; font-size: 11px; }
+  .range { height: 40px; }
+  .range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
+  .range::-moz-range-thumb { width: 20px; height: 20px; }
+  .btn-mini, .freq-field { height: 40px; }
+  .btn-mini { padding: 0 16px; }
+  .btn-subtle { height: 44px; }
+  .level-btn { min-height: 74px; padding: 15px 14px; }
+  .quick-pin { min-height: 48px; padding: 12px 13px; }
+  .toast { padding: 12px 16px; font-size: 13px; }
+  .field input,
+  .field select { height: 46px; font-size: 16px; }
+  .pin-picker select { height: 46px; font-size: 16px; background-position: calc(100% - 18px) 20px, calc(100% - 12px) 20px; }
+  .freq-field input { font-size: 16px; }
+  .btn { height: 44px; font-size: 12.5px; }
+  .btn-block { height: 48px; }
+  .provision-card .field input { height: 46px; font-size: 16px; }
+}
+
+@media (pointer: coarse) and (max-width: 620px) {
+  .view3d-reset { width: 40px; height: 40px; padding: 0; justify-content: center; }
+}
+
+/* Short landscape phones: side-by-side stage + inspector, no page scroll. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --topbar-h: 56px; }
+  html, body { height: 100%; }
+  body { overflow: hidden; }
+  .app { height: 100dvh; min-height: 0; }
+  .topbar { height: 56px; padding: 0 14px; }
+  .topbar-meta { display: none; }
+  .brand-sub { display: none; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+  .brand-name { font-size: 15px; }
+  .conn-pill { height: 38px; }
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 310px);
+    gap: 10px;
+    padding: 0 10px 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .stage-panel { height: auto; min-height: 0; border-radius: 18px; }
+  .stage-toolbar { top: 8px; left: 8px; right: 8px; }
+  .stage-view--2d { padding: 50px 8px 30px; }
+  .stage-legend { left: 12px; bottom: 8px; gap: 9px; font-size: 8.5px; max-width: 58%; }
+  .stage-hint { right: 12px; bottom: 8px; font-size: 8.5px; max-width: 40%; }
+  .view3d-reset { top: 56px; left: 10px; }
+  .inspector { overflow-y: auto; min-height: 0; border-radius: 18px; }
+  .inspector-inner { padding: 16px 16px 18px; }
+  .empty-glyph { width: 64px; height: 64px; margin-bottom: 12px; }
+  .dialog-card { max-height: calc(100dvh - 16px); }
+  .device-dialog { max-height: calc(100dvh - 16px); }
+  body.provision-page { overflow: auto; padding: 8px; }
+  .provision-card { padding: 14px 20px; }
+  .provision-card h1 { font-size: 20px; margin: 2px 0 4px; }
+  .provision-card p { margin-bottom: 8px; font-size: 12px; line-height: 1.55; }
+  .provision-card .field { margin-bottom: 8px; gap: 4px; }
+  .provision-card .field input { height: 42px; }
+  .provision-card .btn-primary { height: 42px; margin-top: 2px; }
+  .provision-status { margin-top: 8px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

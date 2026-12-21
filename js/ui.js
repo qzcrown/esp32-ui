@@ -1,4 +1,4 @@
-import { pinState, pinTags, statePillClass } from './pins.js';
+import { PINOUT, pinState, pinTags, statePillClass } from './pins.js';
 import {
   clamp, esc, fmtFreq, fmtHeap, fmtTime, fmtUptime, dutyToRaw, waveSvgMarkup,
   freqToSlider, sliderToFreq, pwmEffectiveBits, PWM_FREQ_MIN, PWM_FREQ_MAX,
@@ -115,6 +115,26 @@ function tagsMarkup(pin) {
 
 function warningMarkup(list) {
   return (list || []).map((w) => `<div class="pin-warning">${ICONS.warn}<span>${esc(w)}</span></div>`).join('');
+}
+
+function pickerMarkup(state) {
+  const current = state.selectedKey || '';
+  const gpioOpts = PINOUT.filter((p) => p.gpio != null).map((p) => {
+    const live = state.pins[p.key];
+    const suffix = live && live.registered ? ` · ${live.name}` : '';
+    return `<option value="${p.key}"${p.key === current ? ' selected' : ''}>${esc(p.label)} · GPIO${p.gpio}${esc(suffix)}</option>`;
+  }).join('');
+  const powerOpts = PINOUT.filter((p) => p.gpio == null).map((p) => (
+    `<option value="${p.key}"${p.key === current ? ' selected' : ''}>${esc(p.label)} · ${esc(p.sub || '')}</option>`
+  )).join('');
+  return `<div class="pin-picker">
+    <label for="pin-picker">快速选择引脚</label>
+    <select id="pin-picker" data-role="pin-picker" aria-label="快速选择引脚">
+      <option value=""${current ? '' : ' selected'}>选择引脚…</option>
+      <optgroup label="GPIO">${gpioOpts}</optgroup>
+      <optgroup label="电源 / 复位">${powerOpts}</optgroup>
+    </select>
+  </div>`;
 }
 
 function logBlock(state) {
@@ -571,7 +591,7 @@ export function createUI({ root, store }) {
       else if (pin.kind === 'power') html = powerInspector(state, pin);
       else if (pin.kind === 'input') html = inputInspector(state, pin);
       else html = outputInspector(state, pin);
-      els.inspector.innerHTML = html;
+      els.inspector.innerHTML = pickerMarkup(state) + html;
       if (lastRenderedKey !== state.selectedKey) {
         els.inspector.scrollTop = 0;
         lastRenderedKey = state.selectedKey;
@@ -784,6 +804,10 @@ export function createUI({ root, store }) {
 
   els.inspector.addEventListener('change', (event) => {
     const target = event.target;
+    if (target instanceof HTMLSelectElement && target.dataset.role === 'pin-picker') {
+      if (target.value) store.select(target.value);
+      return;
+    }
     if (!(target instanceof HTMLInputElement)) return;
     const pin = currentPin();
     if (!pin) return;

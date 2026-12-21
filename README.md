@@ -32,7 +32,7 @@ cdn-github/
 1. **真实设备（主用法）**
    ESP32 上的 `/index.html` 只是一个约 7 KB 的极简外壳。浏览器从 `http://<设备IP>/` 打开页面，外壳先探测
    可用资源源（优先 jsDelivr 主站，600 ms 内未响应则采用更快的 jsDelivr 镜像 fastly / gcore / testingcf，
-   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v9`）。
+   再退到 Cloudflare Pages、Workers），从选中的源加载 `app.css` 与 `js/main.js`（当前版本 `@v10`）。
    页面与 `/api` 同源，不需要 CORS，也不会被 HTTPS 混合内容策略拦截；ESP32 上不存放任何业务前端代码。
    - **加载失败不再误弹配网**：只有 `GET /api/status` 显示设备处于 AP / 未联网状态（或打开 `?setup=1`）时才显示
      WiFi 配网表单。若设备已联网（STA 有 IP）但浏览器加载不到任何 CDN，则显示「页面资源加载失败」诊断面板，
@@ -69,6 +69,10 @@ cdn-github/
   发送 `{action:"pwm", freq, duty}`。
 - **推荐范围**：LED 调光 1–20 kHz；一般 PWM/电机 1–50 kHz；需要 ≥10-bit 占空比时 ≤78.125 kHz；
   最高 1 MHz 仅适合对占空比精度不敏感的简单高速脉冲。
+- **移动端**：≤960px 单列布局，顶栏右侧对齐；触控设备使用更大点击目标（滑杆 40px、快捷按钮 36px、图标 42px、
+  关闭 40px、3D 重置 40px）与 16px 输入框；≤960px 控制台顶部提供「快速选择引脚」下拉框；短横屏（高度 ≤520px）
+  自动左右分栏、不产生页面滚动；设置弹窗单列滚动；`/provision` 横屏压缩到一屏。已在 320/360/390/768/844×390
+  视口验证无横向溢出。3D 缩放目前仅桌面滚轮，手机端模型自动适配屏幕并可用重置按钮。
 - **为什么 50% 占空比下频率越高 LED 越暗**：10 Hz–20 MHz 下 `duty=512` 的 `duty()`/`duty_u16()` 回读均为
   50%，引脚采样高电平比例约 0.50，软件占空比没有随频率变化。变暗来自电气层：ESP32 GPIO 有有限的上升/下降
   时间，LED 有结电容和杂散电容；周期越短，边沿占半周期的比例越大，LED 实际导通时间/平均电流越小。
@@ -113,23 +117,23 @@ cdn-github/
 
 ## 发布到 GitHub / jsDelivr
 
-`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v9`：
+`cdn-github/` 同步到公开仓库 `https://github.com/qzcrown/esp32-ui`（`main` 分支），版本标签 `v10`：
 
 ```bash
 # 在 esp32-project 目录，把 cdn-github 内容同步到公开仓库
 git clone https://github.com/qzcrown/esp32-ui.git /tmp/esp32-ui-pub
 rsync -a --delete --exclude .git --exclude .wrangler ./cdn-github/ /tmp/esp32-ui-pub/
 cd /tmp/esp32-ui-pub
-git add -A && git commit -m "feat: PINLAB UI v9 (2D/3D pin console + PWM)"
-git tag -f v9 && git push origin main && git push -f origin v9
+git add -A && git commit -m "feat: PINLAB UI v10 (2D/3D pin console + PWM)"
+git tag -f v10 && git push origin main && git push -f origin v10
 ```
 
 jsDelivr 地址（设备外壳引用的就是这些）：
 
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v9/app.css`
-- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v9/js/main.js`（相对导入其余 `js/*.js`）
-- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v9`。
-- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v9/js/main.js`（按需）。
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v10/app.css`
+- `https://cdn.jsdelivr.net/gh/qzcrown/esp32-ui@v10/js/main.js`（相对导入其余 `js/*.js`）
+- 标签内容不可变；更新前端需发新标签并同步修改 `new_system/index.html` 中的 `@v10`。
+- 清缓存：`https://purge.jsdelivr.net/gh/qzcrown/esp32-ui@v10/js/main.js`（按需）。
 
 ## 发布到 Cloudflare Pages / Workers
 
@@ -157,6 +161,6 @@ wrangler deploy
 .venv/bin/python -m unittest discover -s esp32-project/tests -t esp32-project -v
 ```
 
-`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v9` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
+`tests/test_shell.py` 校验：设备外壳 < 8 KB、引用 `@v10` CDN 资源、多 CDN 回退与诊断面板存在、CDN 资源与 ES 模块相对
 导入可解析、three.js 来自 jsDelivr。前端交互（2D/3D 选择、注册、电平、PWM、输入、重启、OTA、配网）在
 无头 Chromium 中通过 Playwright 对演示模式和真实设备分别验证。
